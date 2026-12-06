@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import SwiftData
 
 struct TimerView: View {
     
@@ -34,9 +35,10 @@ struct TimerView: View {
     }
     
     @Environment(\.modelContext) private var modelContext
-    
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Binding var timer: TimerObject
-    
+    @State private var screenSize: CGFloat = .zero
     var workout: Workout
     
     @State var isWorkoutSetTime: Bool = false
@@ -63,38 +65,28 @@ struct TimerView: View {
         return secs
     }()
     
-    private let buttonHeight: CGFloat = 25
+    private var buttonHeight: CGFloat {
+        screenSize / 20
+    }
+    
+    private var circleSize: CGFloat {
+        screenSize / 2
+    }
     
     var body: some View {
-        VStack {
-            ZStack {
-                Circle()
-                    .stroke(lineWidth: 10.0)
-                    .opacity(0.2)
-                    .foregroundColor(.blue)
-                    .frame(width: 200, height: 200)
-                
-                Circle()
-                    .trim(from: 0.0, to: timer.progresValue)
-                    .stroke(style: StrokeStyle(lineWidth: 10.0, lineCap: .round, lineJoin: .round))
-                    .foregroundColor(.blue)
-                    .frame(width: 200, height: 200)
-                    .rotationEffect(Angle(degrees: -90))
-                    .animation(.linear(duration: 1.0), value: timer.progresValue)
-                
+        GeometryReader { geometry in
+            let layout = geometry.size.width > geometry.size.height
+            ? AnyLayout(HStackLayout(spacing: 10))
+            : AnyLayout(VStackLayout(spacing: 10))
+            layout {
+                circleView
+                Spacer()
                 VStack {
-                    dispTime
-                    if workout.setCount > 0 {
-                        Text("\(workoutCount)/\(workout.setCount)")
-                    }
+                    startButton
+                    cancelButton
                 }
-            }
-            .padding()
-            Text(workoutStatus.title)
-            
-            Spacer()
-            buttonSection
                 .padding(.bottom, 50)
+            }
         }
         .task(id: timer.status) {
             switch timer.status {
@@ -119,8 +111,44 @@ struct TimerView: View {
             }
             timer.invalidate()
         }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height > proxy.size.width ? proxy.size.height : proxy.size.width
+        } action: { newSize in
+            screenSize = newSize
+        }
     }
     
+    @ViewBuilder
+    private var circleView: some View {
+        VStack {
+            ZStack {
+                Circle()
+                    .stroke(lineWidth: 10.0)
+                    .opacity(0.2)
+                    .foregroundColor(.blue)
+                    .frame(width: circleSize, height: circleSize)
+                
+                Circle()
+                    .trim(from: 0.0, to: timer.progresValue)
+                    .stroke(style: StrokeStyle(lineWidth: 10.0, lineCap: .round, lineJoin: .round))
+                    .foregroundColor(.blue)
+                    .frame(width: circleSize, height: circleSize)
+                    .rotationEffect(Angle(degrees: -90))
+                    .animation(.linear(duration: 1.0), value: timer.progresValue)
+                
+                VStack {
+                    dispTime
+                    if workout.setCount > 0 {
+                        Text("\(workoutCount)/\(workout.setCount)")
+                            .font(.caption)
+                    }
+                }
+            }
+            .padding()
+            Text(workoutStatus.title)
+                .font(.body)
+        }
+    }
     
     
     private var dispTime: some View {
@@ -129,49 +157,50 @@ struct TimerView: View {
         
         return Text("\(min) \(sec)")
             .dynamicTypeSize(.large)
-            .font(.headline)
+            .font(.title2)
+    }
+        
+    /// 開始ボタン
+    private var startButton: some View {
+        Button(action: {
+            if workoutStatus == .notStarted {
+                workoutStatus = .workout
+            }
+            
+            if workoutStatus == .workout {
+                startWorkout()
+            } else {
+                start(min: workout.intervalMin, sec: workout.intervalSec)
+            }
+        }, label: {
+            Text(timer.status.title)
+                .font(.system(size: 20, weight: .bold))
+                .frame(maxWidth: .infinity, maxHeight: buttonHeight)
+        })
+        .buttonStyle(.borderedProminent)
+        .disabled(workout.workoutMin == 0 && workout.workoutSec == 0)
+        .padding(.horizontal)
     }
     
     @ViewBuilder
-    private var buttonSection: some View {
-        HStack(alignment: .center) {
+    private var cancelButton: some View {
+        HStack {
             if workoutStatus != .notStarted {
                 /// キャンセルボタン
                 Button(action: cancel,
                        label: {
-                    Text(LocalizeString.Button.localized("Cancel"))
-                        .frame(maxHeight: buttonHeight)
+                    Text("End")
+                        .font(.system(size: 20, weight: .bold))
+                        .frame(maxWidth: .infinity ,maxHeight: buttonHeight)
                 })
-                    .buttonStyle(.borderedProminent)
-                    .disabled(timer.status == .End)
-                    .padding(.leading)
-                Spacer()
+                .buttonStyle(.borderedProminent)
+                .disabled(timer.status == .End)
+                .padding(.horizontal)
                 
                 if workout.intervalMin > 0 || workout.intervalSec > 0 {
                     intervalButton
                 }
             }
-            
-            /// 開始ボタン
-            Button(action: {
-                if workoutStatus == .notStarted {
-                    workoutStatus = .workout
-                }
-                
-                if workoutStatus == .workout {
-                    startWorkout()
-                } else {
-                    start(min: workout.intervalMin, sec: workout.intervalSec)
-                }
-            }, label: {
-                Text(timer.status.title)
-                    .frame(maxWidth: .infinity, maxHeight: buttonHeight)
-            })
-            .buttonStyle(.borderedProminent)
-            .disabled(workout.workoutMin == 0 && workout.workoutSec == 0)
-            .padding(.horizontal, 32)
-            
-            
         }
     }
     
@@ -188,12 +217,12 @@ struct TimerView: View {
             }
         }, label: {
             Text(workoutStatus == .interval ? LocalizeString.Button.localized("Skip") : LocalizeString.Button.localized("Interval"))
-                .frame(maxHeight: buttonHeight)
-            
+                .font(.system(size: 20, weight: .bold))
+                .frame(maxWidth: .infinity ,maxHeight: buttonHeight)
         })
         .buttonStyle(.borderedProminent)
         .disabled(workout.intervalMin == 0 && workout.intervalSec == 0)
-        .padding(.trailing)
+        .padding(.horizontal)
     }
     
     private func cancel() {

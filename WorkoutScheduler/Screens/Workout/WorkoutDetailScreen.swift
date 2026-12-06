@@ -11,21 +11,19 @@ import SwiftData
 struct WorkoutDetailScreen: View {
     
     @Environment(\.modelContext) private var modelContext
-    
-    var workout: Workout
-    
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var showEditSheet = false
-    
     @State private var showHistorySheet = false
-    
     @State private var showAddData = false
-    
-    private let history = History()
-    
     @State private var timer = TimerObject()
+    @State private var isLandscape = false
+    var workout: Workout
+    private let history = History()
     
     var body: some View {
         Text(workout.name)
+            .font(.headline)
         TimerView(timer: $timer, workout: workout, history: history)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
