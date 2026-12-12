@@ -39,23 +39,17 @@ struct TimerView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Binding var timer: TimerObject
     @State private var screenSize: CGFloat = .zero
-    var workout: Workout
-    
     @State var isWorkoutSetTime: Bool = false
     @State var isIntervalSetTime: Bool = false
     @State var isCountSet: Bool = false
-    
     @State private var workoutStatus: WorkoutStatus = .notStarted
-    
     @State private var workoutCount: Int = 0
-    
     @State private var isEdit: Bool = true
-    
     @State private var isNameSet: Bool = false
-    
-    let history: History
-    
     @State private var isUpdate = false
+    @State private var progresColor = Color.blue
+    let workout: Workout
+    let history: History
     
     private let sec: [Int] = {
         var secs: [Int] = []
@@ -71,6 +65,14 @@ struct TimerView: View {
     
     private var circleSize: CGFloat {
         screenSize / 2
+    }
+    
+    private var isInterval: Bool {
+        workout.intervalMin > 0 || workout.intervalSec > 0
+    }
+    
+    private var maxCounter: Bool {
+        workout.setCount > workoutCount
     }
     
     var body: some View {
@@ -97,8 +99,6 @@ struct TimerView: View {
             case .End:
                 if workoutStatus == .workout {
                     addHistory()
-                } else {
-                    workoutStatus = .workout
                 }
             }
         }
@@ -116,6 +116,27 @@ struct TimerView: View {
         } action: { newSize in
             screenSize = newSize
         }
+        .task(id: timer.status) {
+            guard timer.status == .End else { return }
+            timer.invalidate()
+            guard isInterval, maxCounter else {
+                workoutStatus = .ended
+                return
+            }
+            switch workoutStatus {
+            case .workout:
+                workoutStatus = .interval
+                start(min: workout.intervalMin, sec: workout.intervalSec)
+                progresColor = .gray
+            case .interval:
+                workoutStatus = .workout
+                start(min: workout.workoutMin, sec: workout.workoutSec)
+                workoutCount += 1
+                progresColor = .blue
+            default:
+                break
+            }
+        }
     }
     
     @ViewBuilder
@@ -123,15 +144,15 @@ struct TimerView: View {
         VStack {
             ZStack {
                 Circle()
-                    .stroke(lineWidth: 10.0)
+                    .stroke(lineWidth: 15.0)
                     .opacity(0.2)
-                    .foregroundColor(.blue)
+                    .foregroundColor(progresColor)
                     .frame(width: circleSize, height: circleSize)
                 
                 Circle()
                     .trim(from: 0.0, to: timer.progresValue)
-                    .stroke(style: StrokeStyle(lineWidth: 10.0, lineCap: .round, lineJoin: .round))
-                    .foregroundColor(.blue)
+                    .stroke(style: StrokeStyle(lineWidth: 25.0, lineCap: .round, lineJoin: .round))
+                    .foregroundColor(progresColor)
                     .frame(width: circleSize, height: circleSize)
                     .rotationEffect(Angle(degrees: -90))
                     .animation(.linear(duration: 1.0), value: timer.progresValue)
@@ -140,7 +161,7 @@ struct TimerView: View {
                     dispTime
                     if workout.setCount > 0 {
                         Text("\(workoutCount)/\(workout.setCount)")
-                            .font(.caption)
+                            .font(.body)
                     }
                 }
             }
@@ -163,7 +184,7 @@ struct TimerView: View {
     /// 開始ボタン
     private var startButton: some View {
         Button(action: {
-            if workoutStatus == .notStarted {
+            if workoutStatus == .notStarted || workoutStatus == .ended {
                 workoutStatus = .workout
             }
             
@@ -185,9 +206,9 @@ struct TimerView: View {
     @ViewBuilder
     private var cancelButton: some View {
         HStack {
-            if workoutStatus != .notStarted {
-                /// キャンセルボタン
-                Button(action: cancel,
+            if workoutStatus == .workout || workoutStatus == .interval {
+                /// 終了ボタン
+                Button(action: end,
                        label: {
                     Text("End")
                         .font(.system(size: 20, weight: .bold))
@@ -197,7 +218,7 @@ struct TimerView: View {
                 .disabled(timer.status == .End)
                 .padding(.horizontal)
                 
-                if workout.intervalMin > 0 || workout.intervalSec > 0 {
+                if isInterval && maxCounter {
                     intervalButton
                 }
             }
@@ -225,7 +246,7 @@ struct TimerView: View {
         .padding(.horizontal)
     }
     
-    private func cancel() {
+    private func end() {
         if workoutStatus == .workout {
             addHistory()
         }
