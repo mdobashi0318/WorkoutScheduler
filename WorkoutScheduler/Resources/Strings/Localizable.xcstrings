@@ -27,10 +27,16 @@
     "Additional time" : {
       "extractionState" : "manual",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manually record the time"
+          }
+        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "追加する時間"
+            "value" : "手動で時間を時間を記録する"
           }
         }
       }
